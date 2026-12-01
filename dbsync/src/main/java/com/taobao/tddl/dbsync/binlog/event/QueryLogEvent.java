@@ -304,7 +304,12 @@ public class QueryLogEvent extends LogEvent {
                                                          + 1 + 1 /* type, opt_index_format_hippo_enabled */
                                                          + 1 + 1 /* type, opt_index_format_spc_enabled */
                                                          + 1 + 1 /* type, opt_index_format_panda_enabled */
-                                                         + 1 + 1 + NAME_LEN /* type, length, recycle_bin_table_name */);
+                                                         + 1 + 1 + NAME_LEN /* type, length, recycle_bin_table_name */
+                                                         + 1 + 4 /* type, drc_connection_id */
+                                                         + 1 + 1 /* type, opt_index_format_prefer_vars */
+                                                         + 1 + 1 /* type, opt_table_format_acc_enabled */
+                                                         + 1 + 1 /* type, opt_table_format_acc_algorithm */
+                                                         + 1 + 1 /* type, opt_index_format_spc_unbind */);
 
     /**
      * Fixed data part:
@@ -382,6 +387,8 @@ public class QueryLogEvent extends LogEvent {
     private int             serverCollation           = -1;
     private int             tvSec                     = -1;
     private BigInteger      ddlXid                    = BigInteger.valueOf(-1L);
+    /** -1 表示 binlog 未携带 Q_DRC_CONNECTION_ID，0 表示会话未执行 SET connection_id */
+    private long            drcConnectionId           = -1L;
     private Charset         charset;
     private String          timezone;
     private boolean         compatiablePercona        = false;
@@ -619,9 +626,25 @@ public class QueryLogEvent extends LogEvent {
 
     public static final int Q_LIZARD_PREPARE_GCN              = 201;
 
+    public static final int Q_OPT_INDEX_FORMAT_SPC_UNBIND     = 247;
+    public static final int Q_OPT_TABLE_FORMAT_ACC_ALGORITHM  = 248;
+    public static final int Q_OPT_TABLE_FORMAT_ACC_ENABLED    = 249;
+
     /**
-     * Replicate recycle_bin_table_name.
+     * Replicate opt_index_format_prefer_vars.
+     *
+     * @since PolarDB-X
      */
+    public static final int Q_OPT_INDEX_FORMAT_PREFER_VARS = 250;
+
+    /**
+     * DRC connection id assigned by SET CONNECTION_ID, 0 when not set. Written
+     * into Query event while drc_connection_id_enabled is on.
+     *
+     * @since PolarDB-X
+     */
+    public static final int Q_DRC_CONNECTION_ID            = 251;
+
     /**
      * Replicate opt_index_format_spc_enabled.
      *
@@ -698,6 +721,16 @@ public class QueryLogEvent extends LogEvent {
                 return "Q_OPT_INDEX_FORMAT_GPP_ENABLED";
             case Q_OPT_INDEX_FORMAT_SPC_ENABLED:
                 return "Q_OPT_INDEX_FORMAT_SPC_ENABLED";
+            case Q_DRC_CONNECTION_ID:
+                return "Q_DRC_CONNECTION_ID";
+            case Q_OPT_INDEX_FORMAT_PREFER_VARS:
+                return "Q_OPT_INDEX_FORMAT_PREFER_VARS";
+            case Q_OPT_TABLE_FORMAT_ACC_ENABLED:
+                return "Q_OPT_TABLE_FORMAT_ACC_ENABLED";
+            case Q_OPT_TABLE_FORMAT_ACC_ALGORITHM:
+                return "Q_OPT_TABLE_FORMAT_ACC_ALGORITHM";
+            case Q_OPT_INDEX_FORMAT_SPC_UNBIND:
+                return "Q_OPT_INDEX_FORMAT_SPC_UNBIND";
             case Q_OPT_INDEX_FORMAT_HIPPO_ENABLED:
                 return "Q_OPT_INDEX_FORMAT_HIPPO_ENABLED";
             case Q_OPT_RECYCLE_BIN_TABLE_NAME:
@@ -879,6 +912,19 @@ public class QueryLogEvent extends LogEvent {
                         // *start++ = thd->variables.opt_index_format_spc_enabled;
                         buffer.forward(1);
                         break;
+                    case Q_DRC_CONNECTION_ID:
+                        // int4store(start, thd->variables.drc_connection_id);
+                        drcConnectionId = buffer.getUint32();
+                        break;
+                    case Q_OPT_INDEX_FORMAT_PREFER_VARS:
+                        // *start++ = thd->variables.opt_index_format_prefer_vars;
+                        buffer.forward(1);
+                        break;
+                    case Q_OPT_TABLE_FORMAT_ACC_ENABLED:
+                    case Q_OPT_TABLE_FORMAT_ACC_ALGORITHM:
+                    case Q_OPT_INDEX_FORMAT_SPC_UNBIND:
+                        buffer.forward(1);
+                        break;
                     case Q_OPT_INDEX_FORMAT_HIPPO_ENABLED:
                         // *start++ = thd->variables.opt_index_format_hippo_enabled;
                         buffer.forward(1);
@@ -998,6 +1044,10 @@ public class QueryLogEvent extends LogEvent {
 
     public BigInteger getDdlXid() {
         return ddlXid;
+    }
+
+    public long getDrcConnectionId() {
+        return drcConnectionId;
     }
 
     /**
