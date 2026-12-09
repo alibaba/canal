@@ -3,6 +3,7 @@ package com.alibaba.otter.canal.client.adapter.rdb.service;
 import java.sql.Connection;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
+import java.sql.Savepoint;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -20,6 +21,7 @@ import org.apache.commons.lang.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.alibaba.druid.DbType;
 import com.alibaba.druid.pool.DruidDataSource;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONWriter.Feature;
@@ -253,11 +255,12 @@ public class RdbSyncService {
         }
 
         DbMapping dbMapping = config.getDbMapping();
-        String backtick = SyncUtil.getBacktickByDbType(dataSource.getDbType());
+        String dbType = dataSource.getDbType();
+        String backtick = SyncUtil.getBacktickByDbType(dbType);
         Map<String, String> columnsMap = SyncUtil.getColumnsMap(dbMapping, data);
 
         StringBuilder insertSql = new StringBuilder();
-        insertSql.append("INSERT INTO ").append(SyncUtil.getDbTableName(dbMapping, dataSource.getDbType())).append(" (");
+        insertSql.append("INSERT INTO ").append(SyncUtil.getDbTableName(dbMapping, dbType)).append(" (");
 
         columnsMap.forEach((targetColumnName, srcColumnName) -> insertSql.append(backtick)
             .append(targetColumnName)
@@ -272,7 +275,8 @@ public class RdbSyncService {
         len = insertSql.length();
         insertSql.delete(len - 1, len).append(")");
 
-        Map<String, Integer> ctype = getTargetColumnType(batchExecutor.getConn(), config);
+        Connection connection = batchExecutor.getConn();
+        Map<String, Integer> ctype = getTargetColumnType(connection, config);
 
         List<Map<String, ?>> values = new ArrayList<>();
         for (Map.Entry<String, String> entry : columnsMap.entrySet()) {
@@ -290,21 +294,45 @@ public class RdbSyncService {
             BatchExecutor.setValue(values, type, value);
         }
 
-        try {
-            batchExecutor.execute(insertSql.toString(), values);
-        } catch (SQLException e) {
-            if (skipDupException
-                && (e.getMessage().contains("Duplicate entry") || e.getMessage().contains("duplicate key") || e.getMessage().startsWith("ORA-00001:"))) {
-                // ignore
-                // TODO 增加更多关系数据库的主键冲突的错误码
-            } else {
-                throw e;
+        if (skipDupException && DbType.of(dbType) == DbType.postgresql) {
+            executePostgresqlInsert(batchExecutor, connection, insertSql.toString(), values);
+        } else {
+            try {
+                batchExecutor.execute(insertSql.toString(), values);
+            } catch (SQLException e) {
+                String message = e.getMessage();
+                if (!skipDupException || !(StringUtils.contains(message, "Duplicate entry")
+                    || StringUtils.contains(message, "duplicate key") || StringUtils.startsWith(message, "ORA-00001:"))) {
+                    throw e;
+                }
             }
         }
         if (logger.isTraceEnabled()) {
             logger.trace("Insert into target table, sql: {}", insertSql);
         }
 
+    }
+
+    private void executePostgresqlInsert(BatchExecutor executor, Connection connection, String sql,
+                                         List<Map<String, ?>> values) throws SQLException {
+        // PostgreSQL rejects later statements until a failed insert is rolled back.
+        Savepoint savepoint = connection.setSavepoint();
+        try {
+            executor.execute(sql, values);
+        } catch (SQLException duplicate) {
+            if (!"23505".equals(duplicate.getSQLState())) {
+                throw duplicate;
+            }
+            try {
+                connection.rollback(savepoint);
+                connection.releaseSavepoint(savepoint);
+            } catch (SQLException recoveryError) {
+                recoveryError.addSuppressed(duplicate);
+                throw recoveryError;
+            }
+            return;
+        }
+        connection.releaseSavepoint(savepoint);
     }
 
     /**
