@@ -68,6 +68,12 @@ public class PostgresqlDuplicateBatchTest {
     }
 
     @Test
+    public void duplicateInOnePartitionPreservesRowsInBothPartitions() throws SQLException {
+        syncWithThreads(2, true, 2, 3, 1, 5);
+        assertEquals(Arrays.asList(1, 2, 3, 5), selectIds());
+    }
+
+    @Test
     public void unrelatedInsertErrorStillRollsBackBatch() throws SQLException {
         assertBatchFails("23514", true, 2, -1);
     }
@@ -92,9 +98,13 @@ public class PostgresqlDuplicateBatchTest {
     }
 
     private void sync(boolean skipDuplicates, int... ids) {
+        syncWithThreads(1, skipDuplicates, ids);
+    }
+
+    private void syncWithThreads(int threads, boolean skipDuplicates, int... ids) {
         MappingConfig config = new MappingConfig();
         config.setDestination("test");
-        config.setConcurrent(false);
+        config.setConcurrent(threads > 1);
         MappingConfig.DbMapping mapping = new MappingConfig.DbMapping();
         mapping.setDatabase("source");
         mapping.setTable("items");
@@ -116,7 +126,7 @@ public class PostgresqlDuplicateBatchTest {
         }
         batch.setData(rows);
 
-        RdbSyncService service = new RdbSyncService(dataSource, 1, skipDuplicates);
+        RdbSyncService service = new RdbSyncService(dataSource, threads, skipDuplicates);
         try {
             service.sync(Collections.singletonMap("test_source-items", Collections.singletonMap("test", config)),
                 Collections.singletonList(batch), null);
