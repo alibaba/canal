@@ -639,7 +639,7 @@ public final class RowsLogBuffer {
                     }
 
                     int d = u32 / 10000;
-                    if (d > 100) {
+                    if (d >= 100) {
                         builder.append(String.valueOf(d));
                     } else {
                         appendNumber2(builder, d);

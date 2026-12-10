@@ -120,4 +120,38 @@ public class JsonConversion_Json_ValueTest {
             data[offset + i] = (byte) (value >>> (8 * i));
         }
     }
+
+    /**
+     * A TIME value inside a JSON document is stored as an opaque value: field type,
+     * length and the 8-byte little-endian packed time ((hms << 24) | frac).
+     */
+    private static String jsonTime(boolean negative, int hour, int minute, int second, int frac) {
+        long packed = ((((long) hour << 12) | (minute << 6) | second) << 24) | frac;
+        if (negative) {
+            packed = -packed;
+        }
+        byte[] data = new byte[10];
+        data[0] = (byte) LogEvent.MYSQL_TYPE_TIME;
+        data[1] = 8;
+        for (int i = 0; i < 8; i++) {
+            data[2 + i] = (byte) (packed >> (8 * i));
+        }
+        Charset charset = Charset.forName("UTF-8");
+        Json_Value jsonValue = JsonConversion.parse_value(JsonConversion.JSONB_TYPE_OPAQUE,
+            new LogBuffer(data, 0, data.length),
+            data.length,
+            charset);
+        StringBuilder builder = new StringBuilder();
+        jsonValue.toJsonString(builder, charset);
+        return builder.toString();
+    }
+
+    @Test
+    public void testJsonTimeHours() {
+        Assert.assertEquals("\"99:59:59.000000\"", jsonTime(false, 99, 59, 59, 0));
+        Assert.assertEquals("\"101:00:01.000000\"", jsonTime(false, 101, 0, 1, 0));
+        Assert.assertEquals("\"838:59:59.000000\"", jsonTime(false, 838, 59, 59, 0));
+        Assert.assertEquals("\"100:00:01.000000\"", jsonTime(false, 100, 0, 1, 0));
+        Assert.assertEquals("\"-100:00:01.500000\"", jsonTime(true, 100, 0, 1, 500000));
+    }
 }
