@@ -6,6 +6,11 @@ spring:
     time-zone: GMT+8
     default-property-inclusion: non_null
 
+canal.adapter:
+  druid:
+    stat-view-servlet:
+      enabled: false # set to true to expose the Druid monitoring page at /druid/*
+
 canal.conf:
   mode: tcp #tcp kafka rocketMQ rabbitMQ
   flatMessage: true
