@@ -33,7 +33,6 @@ public class PhoenixAdapter implements OuterAdapter {
     private Map<String, MappingConfig> phoenixMapping = new ConcurrentHashMap<>();                // 文件名对应配置
     private Map<String, Map<String, MappingConfig>> mappingConfigCache = new ConcurrentHashMap<>();                // 库名-表名对应配置
 
-    private static  String DriverClass;
     private static  String PhoenixUrl;
     private static  Properties phoenixPro = new Properties();
 
@@ -63,6 +62,18 @@ public class PhoenixAdapter implements OuterAdapter {
      */
     @Override
     public void init(OuterAdapterConfig configuration, Properties envProperties) {
+        Map<String, String> properties = configuration.getProperties();
+        String driverClass = properties == null ? null : properties.get("jdbc.driverClassName");
+        if (StringUtils.isBlank(driverClass)) {
+            throw new IllegalArgumentException("Missing jdbc.driverClassName for Phoenix adapter");
+        }
+        try {
+            Class.forName(driverClass);
+        } catch (ClassNotFoundException e) {
+            logger.error("Failed to load Phoenix JDBC driver: " + driverClass, e);
+            throw new IllegalStateException("Failed to load Phoenix JDBC driver: " + driverClass, e);
+        }
+
         this.envProperties = envProperties;
         this.configuration = configuration;
         Map<String, MappingConfig> phoenixMappingTmp = ConfigLoader.load(envProperties);
@@ -77,22 +88,14 @@ public class PhoenixAdapter implements OuterAdapter {
             logger.info("[{}]phoenix config mapping: {}", this, phoenixMapping.keySet());
         }
 
-        Map<String, String> properties = configuration.getProperties();
-
-        DriverClass= properties.get("jdbc.driverClassName");
         PhoenixUrl=properties.get("jdbc.url");
 
-        try {
-            //phoenix内部本身有连接池，不需要使用Druid初始化
-            phoenixPro.setProperty("hbase.rpc.timeout","600000");
-            phoenixPro.setProperty("hbase.client.scanner.timeout.period","600000");
-            phoenixPro.setProperty("dfs.client.socket-timeout","600000");
-            phoenixPro.setProperty("phoenix.query.keepAliveMs","600000");
-            phoenixPro.setProperty("phoenix.query.timeoutMs","3600000");
-            Class.forName(DriverClass);
-        } catch (ClassNotFoundException e) {
-            e.printStackTrace();
-        }
+        //phoenix内部本身有连接池，不需要使用Druid初始化
+        phoenixPro.setProperty("hbase.rpc.timeout","600000");
+        phoenixPro.setProperty("hbase.client.scanner.timeout.period","600000");
+        phoenixPro.setProperty("dfs.client.socket-timeout","600000");
+        phoenixPro.setProperty("phoenix.query.keepAliveMs","600000");
+        phoenixPro.setProperty("phoenix.query.timeoutMs","3600000");
         String threads = properties.get("threads");
         phoenixSyncService = new PhoenixSyncService(
                 threads != null ? Integer.valueOf(threads) : null
