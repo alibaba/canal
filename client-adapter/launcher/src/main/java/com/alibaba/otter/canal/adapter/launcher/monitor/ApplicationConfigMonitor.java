@@ -72,7 +72,10 @@ public class ApplicationConfigMonitor {
             super.onFileChange(file);
             try {
                 // 检查yml格式
-                new Yaml(new SafeConstructor(new LoaderOptions())).loadAs(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8), Map.class);
+                try (InputStreamReader reader =
+                        new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8)) {
+                    new Yaml(new SafeConstructor(new LoaderOptions())).loadAs(reader, Map.class);
+                }
 
                 canalAdapterService.destroy();
 
@@ -92,3 +95,4 @@ public class ApplicationConfigMonitor {
         }
     }
 }
+
