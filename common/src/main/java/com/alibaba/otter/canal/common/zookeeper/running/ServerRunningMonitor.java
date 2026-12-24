@@ -70,10 +70,14 @@ public class ServerRunningMonitor extends AbstractCanalLifeCycle {
                 mutex.set(false);
                 if (!release && activeData != null && isMine(activeData.getAddress())) {
                     // 如果上一次active的状态就是本机，则即时触发一下active抢占
-                    initRunning();
+                    initRunning(true);
                 } else {
                     // 否则就是等待delayTime，避免因网络瞬端或者zk异常，导致出现频繁的切换操作
-                    delayExecutor.schedule(() -> initRunning(), delayTime, TimeUnit.SECONDS);
+                    synchronized (ServerRunningMonitor.this) {
+                        if (isStart()) {
+                            delayExecutor.schedule(() -> initRunning(true), delayTime, TimeUnit.SECONDS);
+                        }
+                    }
                 }
             }
 
@@ -95,7 +99,7 @@ public class ServerRunningMonitor extends AbstractCanalLifeCycle {
                 String path = ZookeeperPathUtils.getDestinationServerRunning(destination);
                 zkClient.subscribeDataChanges(path, dataListener);
 
-                initRunning();
+                initRunning(false);
             } else {
                 processActiveEnter();// 没有zk，直接启动
             }
@@ -135,7 +139,7 @@ public class ServerRunningMonitor extends AbstractCanalLifeCycle {
         processStop();
     }
 
-    private void initRunning() {
+    private void initRunning(boolean reelect) {
         if (!isStart()) {
             return;
         }
@@ -146,21 +150,34 @@ public class ServerRunningMonitor extends AbstractCanalLifeCycle {
         try {
             mutex.set(false);
             zkClient.create(path, bytes, CreateMode.EPHEMERAL);
-            activeData = serverData;
-            processActiveEnter();// 触发一下事件
-            mutex.set(true);
-            release = false;
         } catch (ZkNodeExistsException e) {
             bytes = zkClient.readData(path, true);
             if (bytes == null) {// 如果不存在节点，立即尝试一次
-                initRunning();
+                initRunning(reelect);
             } else {
                 activeData = JsonUtils.unmarshalFromByte(bytes, ServerRunningData.class);
             }
+            return;
         } catch (ZkNoNodeException e) {
             zkClient.createPersistent(ZookeeperPathUtils.getDestinationPath(destination), true); // 尝试创建父节点
-            initRunning();
+            initRunning(reelect);
+            return;
         }
+
+        activeData = serverData;
+        try {
+            processActiveEnter();
+        } catch (RuntimeException e) {
+            if (!reelect) {
+                throw e;
+            }
+            // 重选时实例启动失败，释放本机的 running 节点，让监听器按原有延迟重新选主
+            logger.error("failed to activate destination " + destination, e);
+            releaseRunning();
+            return;
+        }
+        mutex.set(true);
+        release = false;
     }
 
     /**
@@ -169,7 +186,7 @@ public class ServerRunningMonitor extends AbstractCanalLifeCycle {
      * @throws InterruptedException
      */
     public void waitForActive() throws InterruptedException {
-        initRunning();
+        initRunning(false);
         mutex.get();
     }
 
