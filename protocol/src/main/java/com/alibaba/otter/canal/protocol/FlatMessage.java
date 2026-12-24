@@ -28,6 +28,8 @@ public class FlatMessage implements Serializable {
     private List<Map<String, String>> data;
     private List<Map<String, String>> old;
     private String                    gtid;
+    // Binlog event server ID, null when absent from the entry header
+    private Long                      serverId;
 
     public FlatMessage() {
     }
@@ -155,10 +157,18 @@ public class FlatMessage implements Serializable {
         this.gtid = gtid;
     }
 
+    public Long getServerId() {
+        return serverId;
+    }
+
+    public void setServerId(Long serverId) {
+        this.serverId = serverId;
+    }
+
     @Override
     public String toString() {
         return "FlatMessage [id=" + id + ", database=" + database + ", table=" + table + ", isDdl=" + isDdl + ", type="
                + type + ", es=" + es + ", ts=" + ts + ", sql=" + sql + ", sqlType=" + sqlType + ", mysqlType="
-               + mysqlType + ", data=" + data + ", old=" + old + ", gtid=" + gtid +"]";
+               + mysqlType + ", data=" + data + ", old=" + old + ", gtid=" + gtid + ", serverId=" + serverId + "]";
     }
 }

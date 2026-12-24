@@ -375,6 +375,9 @@ public class MQMessageUtils {
             flatMessage.setTs(System.currentTimeMillis());
             flatMessage.setSql(rowChange.getSql());
             flatMessage.setGtid(entry.getHeader().getGtid());
+            if (entry.getHeader().hasServerId()) {
+                flatMessage.setServerId(entry.getHeader().getServerId());
+            }
 
             if (!rowChange.getIsDdl()) {
                 Map<String, Integer> sqlType = new LinkedHashMap<>();
@@ -526,6 +529,7 @@ public class MQMessageUtils {
                             flatMessageTmp.setTs(flatMessage.getTs());
                             flatMessageTmp.setPkNames(flatMessage.getPkNames());
                             flatMessageTmp.setGtid(flatMessage.getGtid());
+                            flatMessageTmp.setServerId(flatMessage.getServerId());
                         }
                         List<Map<String, String>> data = flatMessageTmp.getData();
                         if (data == null) {

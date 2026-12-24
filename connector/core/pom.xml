@@ -11,6 +11,10 @@
     <packaging>jar</packaging>
     <name>canal connector core module for otter ${project.version}</name>
 
+    <properties>
+        <maven.test.skip>false</maven.test.skip>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>com.alibaba.otter</groupId>
@@ -32,6 +36,11 @@
             <groupId>joda-time</groupId>
             <artifactId>joda-time</artifactId>
             <version>2.9.4</version>
+        </dependency>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <scope>test</scope>
         </dependency>
     </dependencies>
 
