@@ -112,7 +112,7 @@ public class MappingConfig {
 
         public String escape(String name) {
             if (escapeUpper) {
-                return "\"" + name.toUpperCase() + "\"";
+                return "\"" + name.toUpperCase(Locale.ROOT) + "\"";
             } else {
                 return name;
             }
