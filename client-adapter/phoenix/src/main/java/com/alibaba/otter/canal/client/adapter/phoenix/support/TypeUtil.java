@@ -5,6 +5,8 @@ import com.alibaba.druid.sql.ast.SQLDataTypeImpl;
 import com.alibaba.druid.sql.ast.statement.SQLColumnDefinition;
 import org.apache.commons.lang.StringUtils;
 
+import java.util.Locale;
+
 /**
  * Phoenix类型   此类型完全新增
  */
@@ -30,7 +32,7 @@ public class TypeUtil {
         SQLDataTypeImpl sqlDataType1 = sqlDataType instanceof SQLDataTypeImpl ? (SQLDataTypeImpl)sqlDataType : null;
         boolean isUnsigned = sqlDataType1 != null && sqlDataType1.isUnsigned();
 
-        return getPhoenixType(sqlDataType.getName().toUpperCase(), sqlDataType.getArguments().toArray(), isUnsigned, limit);
+        return getPhoenixType(sqlDataType.getName().toUpperCase(Locale.ROOT), sqlDataType.getArguments().toArray(), isUnsigned, limit);
     }
 
     //MySQL类型和Phoenix类型一一对应
