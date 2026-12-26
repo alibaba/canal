@@ -1,6 +1,7 @@
 package com.alibaba.otter.canal.parse.driver.mysql.utils;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 import org.apache.commons.lang.StringUtils;
@@ -224,7 +225,7 @@ public class CharsetUtil {
         if (charset == null || charset.length() == 0) {
             return 0;
         } else {
-            Integer i = CHARSET_TO_INDEX.get(charset.toLowerCase());
+            Integer i = CHARSET_TO_INDEX.get(charset.toLowerCase(Locale.ROOT));
             return (i == null) ? 0 : i.intValue();
         }
     }
