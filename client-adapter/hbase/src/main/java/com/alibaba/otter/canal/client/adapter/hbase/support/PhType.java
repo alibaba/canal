@@ -8,6 +8,7 @@ import java.math.BigInteger;
 import java.sql.Time;
 import java.sql.Timestamp;
 import java.util.Date;
+import java.util.Locale;
 
 /**
  * Phoenix类型
@@ -64,7 +65,7 @@ public enum PhType {
     public static PhType getType(String type) {
         if (type == null) return DEFAULT;
         try {
-            return PhType.valueOf(type.toUpperCase());
+            return PhType.valueOf(type.toUpperCase(Locale.ROOT));
         } catch (Exception e) {
             logger.error(e.getMessage(), e);
             return DEFAULT;
